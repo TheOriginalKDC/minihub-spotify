@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jM2ass2RSK6Yb40QWtmmZizMvvy9xHDnvV0a3BQscVk='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-k4oJxyCjrhA/O8WtuMLwJbEx90vvrIIp9046YZTjgN4='; base-uri 'none'; form-action 'none'">
 <title>Return to MiniHub</title>
 </head>
 <body>
@@ -16,7 +16,50 @@
 <input id="fallback" aria-label="Spotify return link" readonly hidden>
 <p>Never paste this link into chat or send it to another person.</p>
 </main>
-<script>'use strict';
+<script>const RETURN_KEY='minihub.spotify.return.v2.';
+function currentEntry(value){
+  try{
+    const u=new URL(value);
+    if(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||!u.port||u.username||u.password||
+       !/^\/(?:[A-Za-z0-9._-]+\/)*(?:index\.html)?$/.test(u.pathname))return null;
+    return u.origin+u.pathname;
+  }catch{return null;}
+}
+function makeReturn(record,expectedState,code,error,now=Date.now()){
+  if(!record||record.state!==expectedState||!/^mh2_[A-Za-z0-9_-]{43}$/.test(expectedState)||
+      !Number.isFinite(record.expires)||record.expires<now||record.expires>now+600000)return null;
+  const entry=currentEntry(record.entry);
+  if(!entry||entry!==record.entry||((!code||code.length>4096)&&!error))return null;
+  const payload=new URLSearchParams({state:expectedState});
+  if(error)payload.set('error','access_denied');else payload.set('code',code);
+  return entry+'#spotify_return='+encodeURIComponent(payload.toString());
+}
+
+const originalV2=new URL(window.location.href);
+const stateV2=originalV2.searchParams.get('state')??'';
+if(/^mh2_[A-Za-z0-9_-]{43}$/.test(stateV2)){
+  history.replaceState(null,'',originalV2.pathname);
+  const msg=document.getElementById('status');
+  msg.textContent='Returning to MiniHub...';
+  void (async()=>{
+    try{
+      const native=window.flutter_inappwebview;
+      if(!native||typeof native.callHandler!=='function')throw Error();
+      const key=RETURN_KEY+stateV2;
+      const call=(method,data)=>native.callHandler('evenAppMessage',JSON.stringify({type:'call_even_app_method',method,data}));
+      const data=await call('getLocalStorage',{key});
+      const raw=typeof data==='string'?data:data?.value;
+      const record=JSON.parse(raw??'null');
+      const safe=makeReturn(record,stateV2,originalV2.searchParams.get('code'),originalV2.searchParams.get('error'));
+      if(!safe)throw Error();
+      await call('setLocalStorage',{key,value:''});
+      window.location.replace(safe);
+    }catch{
+      msg.textContent='Could not return inside the Even app. Reopen MiniHub to retry.';
+    }
+  })();
+}else{
+'use strict';
 const original = new URL(window.location.href);
 const code = original.searchParams.getAll('code');
 const state = original.searchParams.getAll('state');
@@ -45,6 +88,7 @@ if (valid) {
   });
 } else {
   status.textContent = 'No Spotify approval to copy. Start sign-in from MiniHub.';
+}
 }</script>
 </body>
 </html>
