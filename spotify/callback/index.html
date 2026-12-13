@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-k4oJxyCjrhA/O8WtuMLwJbEx90vvrIIp9046YZTjgN4='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c9vRS9XxgydwLwPYTkxdXmzDxuYAPzyk6YMX244kWVc='; base-uri 'none'; form-action 'none'">
 <title>Return to MiniHub</title>
 </head>
 <body>
@@ -16,7 +16,22 @@
 <input id="fallback" aria-label="Spotify return link" readonly hidden>
 <p>Never paste this link into chat or send it to another person.</p>
 </main>
-<script>const RETURN_KEY='minihub.spotify.return.v2.';
+<script>const popupUrl=new URL(window.location.href);
+const popupState=popupUrl.searchParams.get('state')??'';
+const popupMatch=/^mh3_([A-Za-z0-9_-]{43})_([1-9][0-9]{0,4})$/.exec(popupState);
+if(popupMatch){
+  try{history.replaceState(null,'',popupUrl.pathname);}catch{}
+  const status=document.getElementById('status');
+  const code=popupUrl.searchParams.get('code');
+  const origin='http://127.0.0.1:'+popupMatch[2];
+  if(Number(popupMatch[2])<=65535&&window.opener&&((code&&code.length<=4096)||popupUrl.searchParams.has('error'))){
+    const result={type:'minihub.spotify.result.v3',state:popupState};
+    if(popupUrl.searchParams.has('error'))result.error='access_denied';else result.code=code;
+    window.opener.postMessage(result,origin);
+    status.textContent='Return to MiniHub to see your Spotify connection status.';
+  }else status.textContent='This window could not reach MiniHub. Your glasses controls are unchanged.';
+}else {
+const RETURN_KEY='minihub.spotify.return.v2.';
 function currentEntry(value){
   try{
     const u=new URL(value);
@@ -88,6 +103,7 @@ if (valid) {
   });
 } else {
   status.textContent = 'No Spotify approval to copy. Start sign-in from MiniHub.';
+}
 }
 }</script>
 </body>
