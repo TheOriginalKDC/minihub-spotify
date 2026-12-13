@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jM2ass2RSK6Yb40QWtmmZizMvvy9xHDnvV0a3BQscVk='; base-uri 'none'; form-action 'none'">
+<title>Return to MiniHub</title>
+</head>
+<body>
+<main>
+<h1>Return to MiniHub</h1>
+<p id="status" role="status">This page finishes a Spotify sign-in started from MiniHub.</p>
+<button id="copy" type="button" hidden>Copy return link</button>
+<input id="fallback" aria-label="Spotify return link" readonly hidden>
+<p>Never paste this link into chat or send it to another person.</p>
+</main>
+<script>'use strict';
+const original = new URL(window.location.href);
+const code = original.searchParams.getAll('code');
+const state = original.searchParams.getAll('state');
+const valid = code.length === 1 && code[0] && state.length === 1 && /^[A-Za-z0-9_-]{43}$/.test(state[0]) && !original.searchParams.has('error');
+history.replaceState(null, '', original.pathname);
+const copy = document.getElementById('copy');
+const fallback = document.getElementById('fallback');
+const status = document.getElementById('status');
+if (valid) {
+  const result = new URL(original.origin + original.pathname);
+  result.searchParams.set('code', code[0]);
+  result.searchParams.set('state', state[0]);
+  status.textContent = 'Copy this one-time link, then return to MiniHub in the Even app and tap Finish connection.';
+  copy.hidden = false;
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(result.href);
+      status.textContent = 'Copied. Switch back to the Even app and paste the link into MiniHub.';
+    } catch {
+      fallback.value = result.href;
+      fallback.hidden = false;
+      fallback.focus();
+      fallback.select();
+      status.textContent = 'Copy the selected link and paste it into MiniHub.';
+    }
+  });
+} else {
+  status.textContent = 'No Spotify approval to copy. Start sign-in from MiniHub.';
+}</script>
+</body>
+</html>
