@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c9vRS9XxgydwLwPYTkxdXmzDxuYAPzyk6YMX244kWVc='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LvS8x/nlA5jtvN15zcZbvwXbhYNu/k5barFN4KbOuGo='; base-uri 'none'; form-action 'none'">
 <title>Return to MiniHub</title>
 </head>
 <body>
@@ -24,12 +24,41 @@ if(popupMatch){
   const status=document.getElementById('status');
   const code=popupUrl.searchParams.get('code');
   const origin='http://127.0.0.1:'+popupMatch[2];
-  if(Number(popupMatch[2])<=65535&&window.opener&&((code&&code.length<=4096)||popupUrl.searchParams.has('error'))){
+  const err=popupUrl.searchParams.get('error');
+  const port=Number(popupMatch[2]);
+  if(port>65535||(!err&&(!code||code.length>4096))){
+    status.textContent='Spotify did not return a usable approval. Close this page and reopen MiniHub.';
+  }else if(window.opener){
     const result={type:'minihub.spotify.result.v3',state:popupState};
-    if(popupUrl.searchParams.has('error'))result.error='access_denied';else result.code=code;
+    if(err)result.error='access_denied';else result.code=code;
     window.opener.postMessage(result,origin);
     status.textContent='Return to MiniHub to see your Spotify connection status.';
-  }else status.textContent='This window could not reach MiniHub. Your glasses controls are unchanged.';
+  }else{
+    status.textContent='Returning to MiniHub in Even…';
+    void (async()=>{
+      const key='minihub.spotify.return.v2.'+popupState;
+      for(let attempt=0;attempt<8;attempt++){
+        try{
+          const native=window.flutter_inappwebview;
+          if(typeof native?.callHandler!=='function')throw Error();
+          const payload=JSON.stringify({type:'call_even_app_method',method:'getLocalStorage',data:{key}});
+          const raw=await Promise.race([native.callHandler('evenAppMessage',payload),new Promise(resolve=>setTimeout(resolve,280))]);
+          const record=JSON.parse((typeof raw==='string'?raw:raw?.value)??'null');
+          const entry=new URL(record?.entry??'');
+          const now=Date.now();
+          if(record.state!==popupState||record.expires<now||record.expires>now+600000||!Number.isFinite(record.expires)||
+            entry.origin!==origin||entry.href!==record.entry||entry.username||entry.password||entry.search||entry.hash||
+            !/^\/(?:[A-Za-z0-9._-]+\/)*(?:index\.html)?$/.test(entry.pathname))throw Error();
+          const params=new URLSearchParams({state:popupState});
+          if(err)params.set('error','access_denied');else params.set('code',code);
+          entry.hash='spotify_return='+encodeURIComponent(params.toString());
+          window.location.replace(entry.href);
+          return;
+        }catch{await new Promise(resolve=>setTimeout(resolve,240));}
+      }
+      status.textContent='Even could not return this approval to MiniHub. Close this page; do not copy the sign-in link.';
+    })();
+  }
 }else {
 const RETURN_KEY='minihub.spotify.return.v2.';
 function currentEntry(value){
